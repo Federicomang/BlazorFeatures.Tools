@@ -9,8 +9,9 @@ namespace BlazorFeatures.Tools.Server.Events;
 
 public sealed class ServerEventRegistration : IFeatureRegistrationHandler
 {
-    public static void BeforeRegistration(IServiceCollection services)
+    public static void BeforeRegistration(FeatureRegistrationConfig config)
     {
+        var services = config.Services;
         services.AddBlazorFeatureEvents();
         services.AddOptions<EventServerOptions>()
             .Validate(options => options.MaximumEventNameLength > 0, "MaximumEventNameLength must be positive.")
@@ -28,14 +29,12 @@ public sealed class ServerEventRegistration : IFeatureRegistrationHandler
         services.AddServerFeatureBehavior<EventFeatureAuthorizationBehavior>();
         services.AddScoped<ServerEventManager>();
         services.AddScoped<IEventManager>(provider => provider.GetRequiredService<ServerEventManager>());
-    }
-
-    public static void AfterRegistration(IServiceCollection services)
-    {
         services.TryAddEnumerable(ServiceDescriptor.Scoped<
             IFeatureCallerContextEnricher,
             EventFeatureCallerContextEnricher>());
     }
+
+    public static void AfterRegistration(IServiceProvider services) { }
 }
 
 public static class EventServerServiceCollectionExtensions

@@ -1,5 +1,8 @@
 <Solution>
   <Project Path="BlazorFeatures.Tools.Abstractions/BlazorFeatures.Tools.Abstractions.csproj" />
+  <Project Path="BlazorFeatures.Tools.Hangfire/BlazorFeatures.Tools.Hangfire.csproj" />
+  <Project Path="BlazorFeatures.Tools.Operations.EntityFrameworkCore/BlazorFeatures.Tools.Operations.EntityFrameworkCore.csproj" />
+  <Project Path="BlazorFeatures.Tools.Operations.Hangfire/BlazorFeatures.Tools.Operations.Hangfire.csproj" />
   <Project Path="BlazorFeatures.Tools.Server/BlazorFeatures.Tools.Server.csproj" />
   <Project Path="BlazorFeatures.Tools.Tests/BlazorFeatures.Tools.Tests.csproj" />
   <Project Path="BlazorFeatures.Tools/BlazorFeatures.Tools.Client.csproj" />

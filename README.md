@@ -1,6 +1,6 @@
-# BlazorFeatures.Tools events
+# BlazorFeatures.Tools
 
-Typed, authorized events across Blazor WebAssembly, Interactive Server, mixed render modes, and external SignalR clients.
+Reusable integrations and typed, authorized events for BlazorFeatures applications.
 
 ## Packages
 
@@ -9,8 +9,191 @@ Typed, authorized events across Blazor WebAssembly, Interactive Server, mixed re
 | `BlazorFeatures.Tools.Abstractions` | Stable wire contracts for shared projects and external .NET clients |
 | `BlazorFeatures.Tools.Client` | `IEventManager`, local JavaScript bridge, browser SignalR transport |
 | `BlazorFeatures.Tools.Server` | Event feature pipeline, direct server-circuit router, Hub transport |
+| `BlazorFeatures.Tools.Hangfire` | Reusable background-job context and Hangfire filters; no storage or server ownership |
+| `BlazorFeatures.Tools.Operations.EntityFrameworkCore` | Durable operation and ordered event-journal persistence |
+| `BlazorFeatures.Tools.Operations.Hangfire` | Hangfire scheduler adapter for durable operations |
 
-All packages target .NET 10 and require BlazorFeatures 1.5.7.
+All packages target .NET 10. The event packages require BlazorFeatures 1.5.7;
+`BlazorFeatures.Tools.Hangfire` is independent from the feature runtime.
+
+## Hangfire integration
+
+`BlazorFeatures.Tools.Hangfire` is storage-neutral and never starts a Hangfire server.
+Register its context and attach its DI-resolved filter while configuring Hangfire:
+
+```csharp
+builder.Services.AddBlazorFeaturesHangfire();
+
+builder.Services.AddHangfire((serviceProvider, configuration) => configuration
+    .UseBlazorFeaturesHangfire(serviceProvider)
+    .UseSqlServerStorage(connectionString));
+```
+
+The host independently decides whether it should process jobs:
+
+```csharp
+builder.Services.AddHangfireServer(options =>
+{
+    options.Queues = ["operations", "default"];
+});
+```
+
+An API-only process can omit `AddHangfireServer`; a separate worker can register the
+same integration and own the processing server. The package does not depend on
+`Hangfire.SqlServer`, choose a storage provider in the host.
+
+## Durable operations
+
+Durable operations model long-running, observable and cancellable application work.
+One operation maps to one runner job; individual progress or streaming events are
+buffered and written to an ordered database journal, not converted into Hangfire jobs.
+
+Define an operation handler in a server Feature assembly. The handler is discovered
+automatically from the same assembly catalog used by BlazorFeatures:
+
+```csharp
+public sealed record ExportInput(Guid CustomerId);
+public sealed record ExportResult(Guid ArtifactId);
+
+[DurableOperation("report.export", Version = 1, Queue = "operations")]
+public sealed class ExportHandler :
+    IDurableOperationHandler<ExportInput, ExportResult>
+{
+    public async Task<ExportResult> ExecuteAsync(
+        ExportInput input,
+        IDurableOperationContext context,
+        CancellationToken cancellationToken)
+    {
+        await context.ReportProgressAsync(10, "Loading data", cancellationToken);
+        // Perform work and publish domain-specific events as needed.
+        await context.PublishAsync(
+            "export.page-created",
+            new { page = 1 },
+            cancellationToken);
+        return new ExportResult(Guid.NewGuid());
+    }
+}
+```
+
+Register the server services. No per-handler registration is required:
+
+```csharp
+builder.Services.AddDurableOperations(options =>
+{
+    options.RoutePrefix = "/api/operations";
+    options.EventBufferCapacity = 512;
+    options.EventBatchSize = 50;
+});
+```
+
+The handler assembly must be included in `AddFeatures`/`AddSharedServices`. Input and
+result types are inferred from `IDurableOperationHandler<TInput, TResult>`; the attribute
+supplies the stable protocol name, version and Hangfire queue. Explicit registration via
+`AddDurableOperation<THandler, TInput, TResult>` remains available for handlers that do
+not use discovery.
+
+### Entity Framework Core persistence
+
+Use a dedicated or application `DbContext`. The context must apply the operation model
+and be registered through `IDbContextFactory<TContext>` so long-running operations never
+hold a scoped context or SQL connection while waiting on external streams:
+
+```csharp
+public sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> options)
+    : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+        => modelBuilder.AddDurableOperations("operations");
+}
+
+builder.Services.AddDbContextFactory<OperationsDbContext>(options =>
+    options.UseSqlServer(connectionString));
+builder.Services.AddEntityFrameworkDurableOperations<OperationsDbContext>();
+```
+
+Create and apply an EF migration from the host project after adding the model.
+
+### Hangfire scheduling
+
+The Hangfire adapter schedules only the operation ID. Input, status, checkpoints and
+results remain in the durable store:
+
+```csharp
+builder.Services.AddBlazorFeaturesHangfire();
+builder.Services.AddHangfireDurableOperations();
+builder.Services.AddHangfire((serviceProvider, configuration) => configuration
+    .UseBlazorFeaturesHangfire(serviceProvider)
+    .UseSqlServerStorage(connectionString));
+builder.Services.AddHangfireServer(options =>
+{
+    options.Queues = ["operations", "default"];
+});
+```
+
+Hangfire automatic retries are disabled for the wrapper job because operation failure is
+recorded in the domain state. `POST /{id}/retry` creates a new auditable operation attempt.
+
+### Endpoints
+
+Map and protect the endpoint group in the host:
+
+```csharp
+app.MapDurableOperationEndpoints().RequireAuthorization();
+```
+
+| Method | Route | Purpose |
+|---|---|---|
+| `POST` | `/api/operations/{operationType}` | Create and schedule an operation; supports `Idempotency-Key` |
+| `GET` | `/api/operations/{id}` | Read status, progress and links |
+| `GET` | `/api/operations?active=true` | List the current user's operations |
+| `GET` | `/api/operations/{id}/events` | Read a page of durable events after a cursor |
+| `GET` | `/api/operations/{id}/stream` | Replay and tail events as SSE using `Last-Event-ID` |
+| `POST` | `/api/operations/{id}/cancel` | Request cooperative cancellation |
+| `POST` | `/api/operations/{id}/retry` | Create a new attempt from a failed/cancelled operation |
+| `GET` | `/api/operations/{id}/result` | Read the successful JSON result |
+
+The default authorization service requires an authenticated owner. Replace
+`IOperationAuthorizationService` to implement tenant, role or operation-specific rules.
+
+### Client and render modes
+
+`IDurableOperationManager` is the common client API. In WebAssembly it uses HTTP and an
+SSE connection. In Interactive Server it replays the database journal and waits on the
+in-process notifier, without opening an HTTP connection back to the same host.
+
+```csharp
+var operation = await operations.StartAsync<ExportInput>(
+    "report.export",
+    new(customerId),
+    idempotencyKey: requestId);
+
+subscription = await operations.SubscribeAsync(
+    operation.Id,
+    async (operationEvent, cancellationToken) =>
+    {
+        // Apply the event to component state through InvokeAsync when required.
+        await ValueTask.CompletedTask;
+    });
+```
+
+The browser cursor is stored in `sessionStorage` and advanced only after the application
+handler completes. Reloading the page therefore resumes from the last processed event.
+The server remains authoritative: clients should also call `ListAsync(activeOnly: true)`
+to rediscover active operations after a reload.
+
+For upstream resumable streams, persist the provider cursor atomically with the event:
+
+```csharp
+await context.PublishAndSaveCheckpointAsync(
+    "provider.chunk",
+    chunk,
+    new ProviderCheckpoint(providerEventId),
+    cancellationToken);
+```
+
+The EF provider commits the journal rows and checkpoint in the same transaction. Event
+writers use a bounded channel and batched short-lived contexts, providing backpressure
+without keeping SQL connections open for the lifetime of the operation or SSE client.
 
 ## Delivery model
 

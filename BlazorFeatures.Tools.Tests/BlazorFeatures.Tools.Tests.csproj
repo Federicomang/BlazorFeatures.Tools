@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <DotNetPackageVersion>10.0.14</DotNetPackageVersion>
+    <DotNetPackageVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</DotNetPackageVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -11,7 +13,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BlazorFeatures.Tools.Abstractions\BlazorFeatures.Tools.Abstractions.csproj" />
+    <ProjectReference Include="..\BlazorFeatures.Tools.Hangfire\BlazorFeatures.Tools.Hangfire.csproj" />
+    <ProjectReference Include="..\BlazorFeatures.Tools.Operations.EntityFrameworkCore\BlazorFeatures.Tools.Operations.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\BlazorFeatures.Tools.Operations.Hangfire\BlazorFeatures.Tools.Operations.Hangfire.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="$(DotNetPackageVersion)" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

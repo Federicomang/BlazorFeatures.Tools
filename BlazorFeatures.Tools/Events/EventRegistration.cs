@@ -32,10 +32,10 @@ public static class EventServiceCollectionExtensions
 
 public sealed class ClientEventRegistration : IFeatureRegistrationHandler
 {
-    public static void BeforeRegistration(IServiceCollection services)
-        => services.AddBlazorFeatureEvents();
+    public static void BeforeRegistration(FeatureRegistrationConfig config)
+        => config.Services.AddBlazorFeatureEvents();
 
-    public static void AfterRegistration(IServiceCollection services)
+    public static void AfterRegistration(IServiceProvider services)
     {
     }
 }

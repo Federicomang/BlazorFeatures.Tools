@@ -5,7 +5,9 @@
     <Version>1.0.1</Version>
     <Authors>Federico Mangini</Authors>
     <Description>Cross-render-mode event management for BlazorFeatures client applications.</Description>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <DotNetPackageVersion>10.0.14</DotNetPackageVersion>
+    <DotNetPackageVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</DotNetPackageVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -27,8 +29,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BlazorFeatures.Tools.Abstractions\BlazorFeatures.Tools.Abstractions.csproj" />
-    <PackageReference Include="BlazorFeatures.Base.Client" Version="1.5.7" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.12" />
+    <ProjectReference Include="..\..\BlazorFeatures.Package\BlazorFeatures.Base\BlazorFeatures.Base.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="$(DotNetPackageVersion)" />
     <PackageReference Include="Microsoft.Web.LibraryManager.Build" Version="3.0.114" PrivateAssets="all" />
 
   </ItemGroup>

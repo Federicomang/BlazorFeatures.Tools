@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>BlazorFeatures.Tools.Operations.Hangfire</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Federico Mangini</Authors>
+    <Description>Hangfire scheduler adapter for BlazorFeatures durable operations.</Description>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BlazorFeatures.Tools.Hangfire\BlazorFeatures.Tools.Hangfire.csproj" />
+    <ProjectReference Include="..\BlazorFeatures.Tools.Server\BlazorFeatures.Tools.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" Link="README.md" />
+  </ItemGroup>
+</Project>

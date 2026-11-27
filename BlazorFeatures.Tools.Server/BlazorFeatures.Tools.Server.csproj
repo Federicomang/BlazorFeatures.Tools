@@ -5,7 +5,7 @@
     <Version>1.0.1</Version>
     <Authors>Federico Mangini</Authors>
     <Description>Server routing, authorization and SignalR transport for BlazorFeatures events.</Description>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -23,7 +23,7 @@
 
 
   <ItemGroup>
-    <PackageReference Include="BlazorFeatures.Base.Server" Version="1.5.7" />
+    <ProjectReference Include="..\..\BlazorFeatures.Package\BlazorFeatures.Base.Server\BlazorFeatures.Base.Server.csproj" />
   </ItemGroup>
 
   <ItemGroup>
