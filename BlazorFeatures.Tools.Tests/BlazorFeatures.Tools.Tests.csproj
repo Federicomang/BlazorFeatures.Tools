@@ -16,13 +16,13 @@
     <ProjectReference Include="..\BlazorFeatures.Tools.Hangfire\BlazorFeatures.Tools.Hangfire.csproj" />
     <ProjectReference Include="..\BlazorFeatures.Tools.Operations.EntityFrameworkCore\BlazorFeatures.Tools.Operations.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\BlazorFeatures.Tools.Operations.Hangfire\BlazorFeatures.Tools.Operations.Hangfire.csproj" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="$(DotNetPackageVersion)" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0">
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="xunit.v3" Version="4.0.1" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 
   <ItemGroup>

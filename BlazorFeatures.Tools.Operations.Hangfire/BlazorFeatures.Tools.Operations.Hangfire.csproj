@@ -5,6 +5,8 @@
     <Authors>Federico Mangini</Authors>
     <Description>Hangfire scheduler adapter for BlazorFeatures durable operations.</Description>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <DotNetPackageVersion>10.0.15</DotNetPackageVersion>
+    <DotNetPackageVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</DotNetPackageVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -14,8 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Hangfire.SqlServer" Version="1.8.25" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.7" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="$(DotNetPackageVersion)" />
     <ProjectReference Include="..\BlazorFeatures.Tools.Hangfire\BlazorFeatures.Tools.Hangfire.csproj" />
     <ProjectReference Include="..\BlazorFeatures.Tools.Server\BlazorFeatures.Tools.Server.csproj" />
   </ItemGroup>
