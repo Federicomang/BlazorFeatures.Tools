@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>BlazorFeatures.Tools.Client</PackageId>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <Authors>Federico Mangini</Authors>
     <Description>Cross-render-mode event management for BlazorFeatures client applications.</Description>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
@@ -29,7 +29,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BlazorFeatures.Tools.Abstractions\BlazorFeatures.Tools.Abstractions.csproj" />
-    <PackageReference Include="BlazorFeatures.Base.Client" Version="2.0.0" />
+    <PackageReference Include="BlazorFeatures.Base.Client" Version="2.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="$(DotNetPackageVersion)" />
     <PackageReference Include="Microsoft.Web.LibraryManager.Build" Version="3.0.114" PrivateAssets="all" />
 
