@@ -13,6 +13,9 @@
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Hangfire.SqlServer" Version="1.8.25" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.7" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
     <ProjectReference Include="..\BlazorFeatures.Tools.Hangfire\BlazorFeatures.Tools.Hangfire.csproj" />
     <ProjectReference Include="..\BlazorFeatures.Tools.Server\BlazorFeatures.Tools.Server.csproj" />
   </ItemGroup>

@@ -1,7 +1,10 @@
 using BlazorFeatures.Base.Extensions;
+using BlazorFeatures.Base.Server.Extensions;
+using BlazorFeatures.Tools.Operations.Hangfire;
 using BlazorFeatures.Tools.Server;
 using BlazorFeatures.Tools.Server.Operations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -9,6 +12,61 @@ namespace BlazorFeatures.Tools.Tests;
 
 public sealed class DurableOperationDiscoveryTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void Hangfire_feature_registration_uses_default_or_overridden_connection(bool useOverride, bool runWorker)
+    {
+        const string connection = "Server=localhost;Database=hangfire;Integrated Security=true";
+        var services = new ServiceCollection();
+        services.AddFeatures(features =>
+        {
+            features.AddAssemblyContaining<HangfireDurableOperationStartupOptions>();
+            features.AddAssemblyContaining<BlazorFeaturesToolsServerAssemblyMarker>();
+            if (!useOverride)
+                features.SetDefaultDb<Microsoft.EntityFrameworkCore.DbContext>(connection);
+
+            features.OptionsConfigurator = options =>
+            {
+                if (options is not HangfireDurableOperationStartupOptions hangfire)
+                    return;
+
+                hangfire.Enabled = true;
+                hangfire.RunWorker = runWorker;
+                if (useOverride)
+                    hangfire.ConnectionString = connection;
+            };
+        });
+
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(HangfireOperationScheduler));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(global::Hangfire.IGlobalConfiguration));
+        var hostedServices = services.Count(descriptor => descriptor.ServiceType == typeof(IHostedService));
+        Assert.Equal(runWorker ? 2 : 1, hostedServices);
+    }
+
+    [Theory]
+    [InlineData(null, "No default database connection string")]
+    [InlineData("invalid", "connection string has an invalid format")]
+    public void Enabled_hangfire_requires_a_valid_connection(string? connection, string expectedError)
+    {
+        var services = new ServiceCollection();
+        var exception = Record.Exception(() => services.AddFeatures(features =>
+        {
+            features.AddAssemblyContaining<HangfireDurableOperationStartupOptions>();
+            features.OptionsConfigurator = options =>
+            {
+                if (options is HangfireDurableOperationStartupOptions hangfire)
+                {
+                    hangfire.Enabled = true;
+                    hangfire.ConnectionString = connection;
+                }
+            };
+        }));
+
+        var error = Assert.IsType<InvalidOperationException>(exception?.GetBaseException());
+        Assert.Contains(expectedError, error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Feature_registration_applies_package_options_to_durable_operations()
     {

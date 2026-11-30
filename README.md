@@ -133,6 +133,38 @@ builder.Services.AddHangfireServer(options =>
 Hangfire automatic retries are disabled for the wrapper job because operation failure is
 recorded in the domain state. `POST /{id}/retry` creates a new auditable operation attempt.
 
+### Registering the adapters with AddFeatures
+
+Register the host's `IDbContextFactory<TContext>` before `AddFeatures`. Then add the adapter
+assemblies and enable the adapters in the server's feature configuration.
+
+```csharp
+builder.Services.AddFeatures(features =>
+{
+    features.SetDefaultDb<ApplicationDbContext>(connectionString);
+    features.AddAssemblyContaining<BlazorFeaturesToolsServerAssemblyMarker>();
+    features.AddAssemblyContaining<EntityFrameworkDurableOperationStartupOptions>();
+    features.AddAssemblyContaining<HangfireDurableOperationStartupOptions>();
+    features.OptionsConfigurator = options =>
+    {
+        switch (options)
+        {
+            case EntityFrameworkDurableOperationStartupOptions ef:
+                ef.Enabled = true;
+                break;
+            case HangfireDurableOperationStartupOptions hangfire:
+                hangfire.Enabled = true;
+                hangfire.RunWorker = true;
+                break;
+        }
+    };
+});
+```
+
+Set `DbContextType` to select another registered context factory. EF uses the connection
+configured on that context. Set `ConnectionString` on the Hangfire options to use a
+separate SQL Server database. An API-only host can leave `RunWorker` disabled.
+
 ### Endpoints
 
 Map and protect the endpoint group in the host:

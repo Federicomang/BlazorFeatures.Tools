@@ -1,8 +1,11 @@
+using BlazorFeatures.Base.Extensions;
+using BlazorFeatures.Base.Server.Extensions;
 using BlazorFeatures.Tools.Operations;
 using BlazorFeatures.Tools.Operations.EntityFrameworkCore;
 using BlazorFeatures.Tools.Server.Operations;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
 using Xunit;
 
@@ -10,6 +13,37 @@ namespace BlazorFeatures.Tools.Tests;
 
 public class EntityFrameworkOperationStoreTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Feature_registration_uses_default_or_overridden_context(bool useOverride)
+    {
+        var services = new ServiceCollection();
+        services.AddDbContextFactory<TestOperationDbContext>(
+            options => options.UseSqlite("Data Source=:memory:"), ServiceLifetime.Scoped);
+        services.AddFeatures(features =>
+        {
+            features.AddAssemblyContaining<EntityFrameworkDurableOperationStartupOptions>();
+            if (!useOverride)
+                features.SetDefaultDb<TestOperationDbContext>("Data Source=:memory:");
+
+            features.OptionsConfigurator = options =>
+            {
+                if (options is not EntityFrameworkDurableOperationStartupOptions store)
+                    return;
+
+                store.Enabled = true;
+                if (useOverride)
+                    store.DbContextType = typeof(TestOperationDbContext);
+            };
+        });
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        Assert.IsType<EntityFrameworkDurableOperationStore<TestOperationDbContext>>(
+            scope.ServiceProvider.GetRequiredService<IDurableOperationStore>());
+    }
+
     [Fact]
     public async Task Store_persists_operations_and_ordered_events()
     {

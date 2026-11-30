@@ -227,11 +227,16 @@ public static class EntityFrameworkDurableOperationServiceCollectionExtensions
 {
     public static IServiceCollection AddEntityFrameworkDurableOperations<TContext>(this IServiceCollection services)
         where TContext : DbContext
+        => services.AddEntityFrameworkDurableOperations(typeof(TContext), ServiceLifetime.Singleton);
+
+    internal static IServiceCollection AddEntityFrameworkDurableOperations(
+        this IServiceCollection services, Type contextType, ServiceLifetime lifetime)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton<EntityFrameworkDurableOperationStore<TContext>>();
-        services.Replace(ServiceDescriptor.Singleton<IDurableOperationStore>(provider =>
-            provider.GetRequiredService<EntityFrameworkDurableOperationStore<TContext>>()));
+        var storeType = typeof(EntityFrameworkDurableOperationStore<>).MakeGenericType(contextType);
+        services.TryAdd(ServiceDescriptor.Describe(storeType, storeType, lifetime));
+        services.Replace(ServiceDescriptor.Describe(typeof(IDurableOperationStore), provider =>
+            provider.GetRequiredService(storeType), lifetime));
         return services;
     }
 }
