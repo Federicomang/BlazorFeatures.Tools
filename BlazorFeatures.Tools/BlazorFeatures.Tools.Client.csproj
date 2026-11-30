@@ -6,7 +6,7 @@
     <Authors>Federico Mangini</Authors>
     <Description>Cross-render-mode event management for BlazorFeatures client applications.</Description>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-    <DotNetPackageVersion>10.0.14</DotNetPackageVersion>
+    <DotNetPackageVersion>10.0.15</DotNetPackageVersion>
     <DotNetPackageVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</DotNetPackageVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
