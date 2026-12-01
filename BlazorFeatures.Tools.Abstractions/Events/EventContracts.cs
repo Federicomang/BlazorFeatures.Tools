@@ -37,7 +37,8 @@ public enum EventOrigin
     WebAssembly,
     InteractiveServer,
     SignalR,
-    System
+    System,
+    Client
 }
 
 public sealed record EventAuthorizationContext(

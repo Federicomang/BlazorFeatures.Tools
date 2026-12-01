@@ -1,8 +1,5 @@
-using BlazorFeatures.Base;
 using BlazorFeatures.Tools.Client.Operations;
 using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using System.Text.Json;
 
@@ -105,20 +102,4 @@ internal sealed class ServerDurableOperationManager(
             cancellation.Dispose();
         }
     }
-}
-
-public sealed class DurableOperationServerRegistration : IFeatureRegistrationHandler
-{
-    public static void BeforeRegistration(FeatureRegistrationConfig config)
-    {
-        var services = config.Services;
-        services.AddDurableOperationClient();
-        services.AddDurableOperations();
-        services.AddDurableOperationsFromFeatureAssemblies(config.Registry);
-        services.AddScoped<ServerDurableOperationManager>();
-        services.Replace(ServiceDescriptor.Scoped<IDurableOperationManager>(provider =>
-            provider.GetRequiredService<ServerDurableOperationManager>()));
-    }
-
-    public static void AfterRegistration(IServiceProvider services) { }
 }

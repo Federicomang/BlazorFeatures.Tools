@@ -27,8 +27,6 @@ public sealed class ServerEventRegistration : IFeatureRegistrationHandler
         services.TryAddScoped<IEventCoordinator, EventCoordinator>();
         services.TryAddScoped<IServerEventPublisher, ServerEventPublisher>();
         services.AddServerFeatureBehavior<EventFeatureAuthorizationBehavior>();
-        services.AddScoped<ServerEventManager>();
-        services.AddScoped<IEventManager>(provider => provider.GetRequiredService<ServerEventManager>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<
             IFeatureCallerContextEnricher,
             EventFeatureCallerContextEnricher>());

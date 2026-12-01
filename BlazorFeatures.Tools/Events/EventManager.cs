@@ -11,13 +11,15 @@ public class EventManager(
     IServiceProvider serviceProvider,
     IEventDescriptorRegistry registry,
     IEventDispatcher dispatcher,
-    IOptions<JsonSerializerOptions>? jsonOptions = null) : IEventManager
+    IOptions<JsonSerializerOptions>? jsonOptions = null,
+    IOptions<EventClientOptions>? eventOptions = null) : IEventManager
 {
     protected IServiceProvider ServiceProvider { get; } = serviceProvider;
     protected IEventDescriptorRegistry Registry { get; } = registry;
     protected IEventDispatcher Dispatcher { get; } = dispatcher;
     protected JsonSerializerOptions SerializerOptions { get; } =
         jsonOptions?.Value ?? new(JsonSerializerDefaults.Web);
+    protected virtual EventOrigin Origin => eventOptions?.Value.Origin ?? EventOrigin.Client;
 
     public virtual ValueTask<IAsyncDisposable> SubscribeAsync<TChannel, TEvent>(
         Func<TEvent, EventDeliveryContext, CancellationToken, ValueTask> handler,
@@ -37,34 +39,24 @@ public class EventManager(
         ArgumentNullException.ThrowIfNull(handler);
         cancellationToken.ThrowIfCancellationRequested();
 
-        IAsyncDisposable? membership = null;
-        if (OperatingSystem.IsBrowser())
-        {
-            var channel = ServiceProvider.GetRequiredService<IEventChannel<TChannel>>();
-            var authorization = await channel.AuthorizeJoinAsync(
-                CreateClientAuthorizationContext<TChannel>(channel.Name, scope, EventOperation.Join),
-                cancellationToken);
-            if (!authorization.Succeeded)
-            {
-                throw new UnauthorizedAccessException(
-                    authorization.FailureMessage ?? "The event channel rejected the subscription.");
-            }
+        var channel = ServiceProvider.GetRequiredService<IEventChannel<TChannel>>();
+        var authorization = await channel.AuthorizeJoinAsync(
+            await GetAuthorizationContextAsync<TChannel>(channel.Name, scope, EventOperation.Join),
+            cancellationToken);
+        if (!authorization.Succeeded)
+            throw new UnauthorizedAccessException(
+                authorization.FailureMessage ?? "The event channel rejected the subscription.");
 
-            if (channel is IEventChannelMembership joinableChannel)
-                membership = await joinableChannel.JoinAsync(scope, cancellationToken);
-        }
-
+        var subscription = Dispatcher.Subscribe<TChannel, TEvent>(scope, handler);
         try
         {
-            var subscription = Dispatcher.Subscribe<TChannel, TEvent>(scope, handler);
-            return membership is null
-                ? subscription
-                : new CompositeAsyncDisposable(subscription, membership);
+            return channel is IEventChannelMembership joinableChannel
+                ? new CompositeAsyncDisposable(subscription, await joinableChannel.JoinAsync(scope, cancellationToken))
+                : subscription;
         }
         catch
         {
-            if (membership is not null)
-                await membership.DisposeAsync();
+            await subscription.DisposeAsync();
             throw;
         }
     }
@@ -93,18 +85,15 @@ public class EventManager(
         }
 
         var channel = ServiceProvider.GetRequiredService<IEventChannel<TChannel>>();
-        if (OperatingSystem.IsBrowser())
+        var authorization = await channel.AuthorizePublishAsync(
+            eventRequest,
+            await GetAuthorizationContextAsync<TChannel>(channel.Name, scope, EventOperation.Publish),
+            cancellationToken);
+        if (!authorization.Succeeded)
         {
-            var authorization = await channel.AuthorizePublishAsync(
-                eventRequest,
-                CreateClientAuthorizationContext<TChannel>(channel.Name, scope, EventOperation.Publish),
-                cancellationToken);
-            if (!authorization.Succeeded)
-            {
-                return FeatureResponse<EventResponse>.AsFailure(
-                    messages: [authorization.FailureMessage ?? "Publishing to the event channel was denied."],
-                    statusCode: HttpStatusCode.Forbidden);
-            }
+            return FeatureResponse<EventResponse>.AsFailure(
+                messages: [authorization.FailureMessage ?? "Publishing to the event channel was denied."],
+                statusCode: HttpStatusCode.Forbidden);
         }
 
         var envelope = CreateEnvelope(eventRequest, descriptor, channel.Name, scope);
@@ -150,9 +139,7 @@ public class EventManager(
             ChannelName = channelName,
             Scope = scope,
             Payload = JsonSerializer.SerializeToElement(eventRequest, typeof(TEvent), SerializerOptions),
-            Origin = OperatingSystem.IsBrowser()
-                ? EventOrigin.WebAssembly
-                : EventOrigin.InteractiveServer,
+            Origin = Origin,
             OriginEndpointId = string.Empty,
             CorrelationId = Guid.NewGuid()
         };
@@ -172,18 +159,18 @@ public class EventManager(
             CorrelationId = Guid.NewGuid()
         };
 
-    private static EventAuthorizationContext CreateClientAuthorizationContext<TChannel>(
+    protected virtual ValueTask<EventAuthorizationContext> GetAuthorizationContextAsync<TChannel>(
         string channelName,
         EventChannelScope scope,
         EventOperation operation)
         where TChannel : class, IEventChannelContract
-        => new(
+        => ValueTask.FromResult(new EventAuthorizationContext(
             new ClaimsPrincipal(new ClaimsIdentity()),
             operation,
-            EventOrigin.WebAssembly,
+            Origin,
             typeof(TChannel),
             channelName,
-            scope);
+            scope));
 
     private sealed class CompositeAsyncDisposable(
         IAsyncDisposable first,

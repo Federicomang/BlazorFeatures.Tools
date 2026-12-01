@@ -44,7 +44,7 @@ internal sealed class ServerEventPublisher(
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(eventRequest);
         ArgumentNullException.ThrowIfNull(principal);
-        if (origin is EventOrigin.Unknown or EventOrigin.WebAssembly or EventOrigin.SignalR)
+        if (origin is EventOrigin.Unknown or EventOrigin.WebAssembly or EventOrigin.SignalR or EventOrigin.Client)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(origin),

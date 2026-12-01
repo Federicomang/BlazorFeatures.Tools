@@ -1,7 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>BlazorFeatures.Tools.Operations.Hangfire</PackageId>
-    <Version>1.0.1</Version>
     <Authors>Federico Mangini</Authors>
     <Description>Hangfire scheduler adapter for BlazorFeatures durable operations.</Description>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>

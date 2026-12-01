@@ -2,7 +2,7 @@ using BlazorFeatures.Abstractions;
 using BlazorFeatures.Abstractions.Enums;
 using BlazorFeatures.Base;
 using BlazorFeatures.Base.Attributes;
-using BlazorFeatures.Base.Extensions;
+using BlazorFeatures.Base.Server.Extensions;
 using BlazorFeatures.Tools.Client.Events;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;

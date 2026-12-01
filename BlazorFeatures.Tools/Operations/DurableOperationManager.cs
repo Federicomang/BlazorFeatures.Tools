@@ -3,7 +3,7 @@ using BlazorFeatures.Base;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using Microsoft.JSInterop;
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Text;
@@ -24,21 +24,29 @@ public interface IOperationCursorStore
     ValueTask RemoveAsync(Guid operationId, CancellationToken cancellationToken = default);
 }
 
-internal sealed class BrowserOperationCursorStore(IJSRuntime jsRuntime) : IOperationCursorStore
+internal sealed class InMemoryOperationCursorStore : IOperationCursorStore
 {
-    private static string Key(Guid operationId) => $"BlazorFeatures.Tools.Operations:{operationId:N}";
+    private readonly ConcurrentDictionary<Guid, long> cursors = new();
 
-    public async ValueTask<long?> GetAsync(Guid operationId, CancellationToken cancellationToken = default)
+    public ValueTask<long?> GetAsync(Guid operationId, CancellationToken cancellationToken = default)
     {
-        var value = await jsRuntime.InvokeAsync<string?>("sessionStorage.getItem", cancellationToken, Key(operationId));
-        return long.TryParse(value, out var cursor) ? cursor : null;
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<long?>(cursors.TryGetValue(operationId, out var cursor) ? cursor : null);
     }
 
     public ValueTask SetAsync(Guid operationId, long cursor, CancellationToken cancellationToken = default)
-        => jsRuntime.InvokeVoidAsync("sessionStorage.setItem", cancellationToken, Key(operationId), cursor.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        cursors[operationId] = cursor;
+        return ValueTask.CompletedTask;
+    }
 
     public ValueTask RemoveAsync(Guid operationId, CancellationToken cancellationToken = default)
-        => jsRuntime.InvokeVoidAsync("sessionStorage.removeItem", cancellationToken, Key(operationId));
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        cursors.TryRemove(operationId, out _);
+        return ValueTask.CompletedTask;
+    }
 }
 
 public interface IDurableOperationManager
@@ -58,7 +66,10 @@ internal class HttpDurableOperationManager(
     IOptions<DurableOperationClientOptions> options,
     IOptions<JsonSerializerOptions>? jsonOptions = null) : IDurableOperationManager
 {
-    private readonly JsonSerializerOptions serializerOptions = jsonOptions?.Value ?? new(JsonSerializerDefaults.Web);
+    // The host may register general JSON options, while the HTTP endpoints use web JSON.
+    private readonly JsonSerializerOptions serializerOptions = jsonOptions is null
+        ? new(JsonSerializerDefaults.Web)
+        : new(jsonOptions.Value) { PropertyNameCaseInsensitive = true };
     protected DurableOperationClientOptions Options { get; } = options.Value;
 
     public async Task<DurableOperationSnapshot> StartAsync<TInput>(string operationType, TInput input, string? idempotencyKey = null, CancellationToken cancellationToken = default)
@@ -191,7 +202,7 @@ public static class DurableOperationClientServiceCollectionExtensions
     {
         if (configure is not null) services.Configure(configure);
         else services.AddOptions<DurableOperationClientOptions>();
-        services.TryAddScoped<IOperationCursorStore, BrowserOperationCursorStore>();
+        services.TryAddScoped<IOperationCursorStore, InMemoryOperationCursorStore>();
         services.TryAddScoped<IDurableOperationManager, HttpDurableOperationManager>();
         return services;
     }

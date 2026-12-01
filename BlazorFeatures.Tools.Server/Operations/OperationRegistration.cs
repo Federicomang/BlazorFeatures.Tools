@@ -21,6 +21,17 @@ public sealed class DurableOperationAttribute(string operationType) : Attribute
     public string Queue { get; init; } = "operations";
 }
 
+public sealed class DurableOperationServerRegistration : IFeatureRegistrationHandler
+{
+    public static void BeforeRegistration(FeatureRegistrationConfig config)
+    {
+        config.Services.AddDurableOperations();
+        config.Services.AddDurableOperationsFromFeatureAssemblies(config.Registry);
+    }
+
+    public static void AfterRegistration(IServiceProvider services) { }
+}
+
 public static class DurableOperationServiceCollectionExtensions
 {
     public static IServiceCollection AddDurableOperations(
@@ -352,15 +363,15 @@ internal sealed class PendingOperationRecoveryService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(options.Value.RecoveryInterval);
-        do
+        try
         {
-            try
+            do
             {
                 await RecoverAsync(stoppingToken);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
-        while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken));
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
     private async Task RecoverAsync(CancellationToken cancellationToken)

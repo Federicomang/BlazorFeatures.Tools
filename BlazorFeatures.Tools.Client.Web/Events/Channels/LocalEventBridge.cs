@@ -6,7 +6,7 @@ internal sealed class LocalEventBridge(
     IJSRuntime jsRuntime,
     IEventDispatcher dispatcher) : ILocalEventBridge
 {
-    private const string ModulePath = "./_content/BlazorFeatures.Tools.Client/blazorFeaturesEvents.js";
+    private const string ModulePath = "./_content/BlazorFeatures.Tools.Client.Web/blazorFeaturesEvents.js";
     private readonly SemaphoreSlim initializationLock = new(1, 1);
     private readonly string endpointId = Guid.NewGuid().ToString("N");
     private IJSObjectReference? module;

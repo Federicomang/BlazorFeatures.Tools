@@ -26,8 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="BlazorFeatures.Base.Client" Version="$(BlazorFeaturesVersion)" />
     <ProjectReference Include="..\BlazorFeatures.Tools\BlazorFeatures.Tools.Client.csproj" />
+    <ProjectReference Include="..\BlazorFeatures.Tools.Client.Web\BlazorFeatures.Tools.Client.Web.csproj" />
     <ProjectReference Include="..\BlazorFeatures.Tools.Server\BlazorFeatures.Tools.Server.csproj" />
+    <ProjectReference Include="..\BlazorFeatures.Tools.Server.Web\BlazorFeatures.Tools.Server.Web.csproj" />
   </ItemGroup>
 
 </Project>

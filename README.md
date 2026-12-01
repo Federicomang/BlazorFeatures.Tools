@@ -7,14 +7,33 @@ Reusable integrations and typed, authorized events for BlazorFeatures applicatio
 | Package | Purpose |
 |---|---|
 | `BlazorFeatures.Tools.Abstractions` | Stable wire contracts for shared projects and external .NET clients |
-| `BlazorFeatures.Tools.Client` | `IEventManager`, local JavaScript bridge, browser SignalR transport |
-| `BlazorFeatures.Tools.Server` | Event feature pipeline, direct server-circuit router, Hub transport |
+| `BlazorFeatures.Tools.Client` | `IEventManager`, native .NET SignalR transport, and HTTP/SSE durable operations |
+| `BlazorFeatures.Tools.Client.Web` | WebAssembly root component, browser event bridge, JavaScript SignalR, and browser cursors |
+| `BlazorFeatures.Tools.Server` | Event pipeline, SignalR hubs, and durable operation services and endpoints |
+| `BlazorFeatures.Tools.Server.Web` | Interactive Server root component and direct circuit event and durable operation managers |
 | `BlazorFeatures.Tools.Hangfire` | Reusable background-job context and Hangfire filters; no storage or server ownership |
 | `BlazorFeatures.Tools.Operations.EntityFrameworkCore` | Durable operation and ordered event-journal persistence |
 | `BlazorFeatures.Tools.Operations.Hangfire` | Hangfire scheduler adapter for durable operations |
 
-All packages target .NET 10. The event packages require BlazorFeatures 1.5.7;
+All packages target .NET 10 and .NET 11. Tools 3.0 uses BlazorFeatures Base 3.0.
 `BlazorFeatures.Tools.Hangfire` is independent from the feature runtime.
+
+### Upgrade a Blazor application
+
+- In WebAssembly, use `BlazorFeatures.Tools.Client.Web` and the
+  `BlazorFeatures.Base.Client.Web.Extensions` startup extensions.
+- In Interactive Server, use `BlazorFeatures.Tools.Server.Web` and register features
+  with `BlazorFeatures.Base.Server.Web.Extensions.ServiceExtensions.AddFeatures`.
+  The `app.UseFeatures()` extension is in `BlazorFeatures.Base.Server.Extensions`.
+- Add the matching Tools Web assembly marker to feature discovery, alongside the
+  Tools client or server marker. The root components are discovered from those
+  Web assemblies. The browser assets are served under
+  `_content/BlazorFeatures.Tools.Client.Web/`.
+
+The event and operation APIs, browser channel types, hub routes, and wire contracts
+keep their existing usage. API-only hosts use `BlazorFeatures.Tools.Server` and the
+`BlazorFeatures.Base.Server.Extensions` startup extensions. They can map the same
+SignalR and durable operation endpoints without installing the Web packages.
 
 ## Hangfire integration
 
@@ -189,8 +208,8 @@ The default authorization service requires an authenticated owner. Replace
 
 ### Client and render modes
 
-`IDurableOperationManager` is the common client API. In WebAssembly it uses HTTP and an
-SSE connection. In Interactive Server it replays the database journal and waits on the
+`IDurableOperationManager` is the common client API. In WebAssembly and native .NET
+clients it uses HTTP and an SSE connection. In Interactive Server it replays the database journal and waits on the
 in-process notifier, without opening an HTTP connection back to the same host.
 
 ```csharp
@@ -210,6 +229,8 @@ subscription = await operations.SubscribeAsync(
 
 The browser cursor is stored in `sessionStorage` and advanced only after the application
 handler completes. Reloading the page therefore resumes from the last processed event.
+Native clients use an in-memory cursor per DI scope by default. Register your own
+`IOperationCursorStore` to resume after restarting the application.
 The server remains authoritative: clients should also call `ListAsync(activeOnly: true)`
 to rediscover active operations after a reload.
 
@@ -391,10 +412,16 @@ The Hub has no business logic. It delegates join authorization to the channel an
 Client project:
 
 ```csharp
+using BlazorFeatures.Base.Client.Web.Extensions;
+using BlazorFeatures.Tools.Client;
+using BlazorFeatures.Tools.Client.Events;
+using BlazorFeatures.Tools.Client.Web;
+
 builder.Services.AddFeatures(config =>
 {
     config.AddAssemblyContaining<MyClientAssemblyMarker>();
     config.AddAssemblyContaining<BlazorFeaturesToolsClientAssemblyMarker>();
+    config.AddAssemblyContaining<BlazorFeaturesToolsClientWebAssemblyMarker>();
 });
 
 builder.Services.AddEventChannel<FactoryChannel, FactoryBrowserChannel>();
@@ -403,12 +430,15 @@ builder.Services.AddEventChannel<FactoryChannel, FactoryBrowserChannel>();
 Server project:
 
 ```csharp
-builder.Services.AddFeatures(config =>
+using BlazorFeatures.Tools.Server;
+using BlazorFeatures.Tools.Server.Web;
+
+BlazorFeatures.Base.Server.Web.Extensions.ServiceExtensions.AddFeatures(builder.Services, config =>
 {
     config.AddAssemblyContaining<MyClientAssemblyMarker>();
     config.AddAssemblyContaining<MyServerAssemblyMarker>();
-    config.AddAssemblyContaining<BlazorFeaturesToolsClientAssemblyMarker>();
     config.AddAssemblyContaining<BlazorFeaturesToolsServerAssemblyMarker>();
+    config.AddAssemblyContaining<BlazorFeaturesToolsServerWebAssemblyMarker>();
 });
 
 builder.Services.AddSignalREventChannel<FactoryChannel, FactoryServerChannel>();
@@ -525,7 +555,90 @@ The local bridge initializes lazily. `EventBridgeProvider` remains available whe
 
 Local means the current browser document. It does not include other tabs or users.
 
-## External .NET client or device
+## Native .NET client (including Avalonia)
+
+Reference `BlazorFeatures.Base.Client` and `BlazorFeatures.Tools.Client`. Build the
+application's service provider once and keep a DI scope for the window or signed-in
+session. Use the same scope for the managers and their subscriptions.
+
+```csharp
+using BlazorFeatures.Base.Client.Extensions;
+using BlazorFeatures.Tools.Client;
+using BlazorFeatures.Tools.Client.Events;
+using BlazorFeatures.Tools.Client.Events.Channels;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
+
+var backend = new Uri("https://example.com/");
+// Obtain this callback from the application's authentication service.
+var session = new DesktopBackend(backend, tokenProvider.GetTokenAsync);
+var services = new ServiceCollection();
+services.AddLogging();
+services.AddSingleton(session);
+services.AddScoped<HttpClient>(provider =>
+{
+    var config = provider.GetRequiredService<DesktopBackend>();
+    return new HttpClient(new BackendBearerHandler(config)) { BaseAddress = config.Address };
+});
+
+services.AddFeatures(config =>
+{
+    // Include the feature assemblies containing the event definitions used by this client.
+    config.AddAssemblyContaining<MyClientAssemblyMarker>();
+    config.AddAssemblyContaining<BlazorFeaturesToolsClientAssemblyMarker>();
+});
+services.AddEventChannel<FactoryChannel, DesktopFactoryChannel>();
+
+await using var provider = services.BuildServiceProvider();
+provider.UseFeatures();
+await using var desktopScope = provider.CreateAsyncScope();
+// Keep this scope alive while the Avalonia window or session uses its services.
+var events = desktopScope.ServiceProvider.GetRequiredService<IEventManager>();
+```
+
+```csharp
+using System.Net.Http.Headers;
+using BlazorFeatures.Tools.Client.Events;
+using BlazorFeatures.Tools.Client.Events.Channels;
+using Microsoft.AspNetCore.SignalR.Client;
+
+public sealed record DesktopBackend(Uri Address, Func<Task<string?>> GetAccessTokenAsync);
+
+public sealed class DesktopFactoryChannel(IEventDispatcher dispatcher, DesktopBackend backend)
+    : NativeSignalREventChannel<FactoryChannel>(dispatcher)
+{
+    public override string Name => "factory"; // Same channel name as on the server.
+
+    protected override HubConnection CreateConnection() => new HubConnectionBuilder()
+        .WithUrl(new Uri(backend.Address, "hubs/events/factory"), options =>
+        {
+            options.AccessTokenProvider = backend.GetAccessTokenAsync;
+        })
+        .WithAutomaticReconnect()
+        .Build();
+}
+
+public sealed class BackendBearerHandler(DesktopBackend backend) : DelegatingHandler(new HttpClientHandler())
+{
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var token = await backend.GetAccessTokenAsync();
+        if (!string.IsNullOrWhiteSpace(token))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await base.SendAsync(request, cancellationToken);
+    }
+}
+```
+
+Use the existing typed `SubscribeAsync` and `PublishAsync` calls. Dispose subscriptions
+when the view closes and dispatch UI changes through Avalonia's `Dispatcher.UIThread`.
+For durable operations, resolve `IDurableOperationManager` from the same scope.
+It uses the configured `HttpClient` for both REST and SSE. The ASP.NET Core host
+maps `MapSignalREventHub` and `MapDurableOperationEndpoints` as usual, with an
+authentication scheme that accepts the desktop access token.
+
+### Using the protocol directly
 
 Reference `BlazorFeatures.Tools.Abstractions` plus the official `Microsoft.AspNetCore.SignalR.Client` package:
 

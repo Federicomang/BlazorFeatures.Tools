@@ -4,7 +4,6 @@ using BlazorFeatures.Tools.Client.Events.Channels;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using System.Net;
 using System.Text.Json;
 
 namespace BlazorFeatures.Tools.Server.Events;
@@ -21,6 +20,19 @@ internal sealed class ServerEventManager(
 {
     private readonly object gate = new();
     private readonly Dictionary<(Type Channel, EventChannelScope Scope), (int Count, IAsyncDisposable Lease)> routerLeases = [];
+    protected override EventOrigin Origin => EventOrigin.InteractiveServer;
+
+    protected override async ValueTask<EventAuthorizationContext> GetAuthorizationContextAsync<TChannel>(
+        string channelName,
+        EventChannelScope scope,
+        EventOperation operation)
+        => new(
+            (await authenticationStateProvider.GetAuthenticationStateAsync()).User,
+            operation,
+            Origin,
+            typeof(TChannel),
+            channelName,
+            scope);
 
     public override async ValueTask<FeatureResponse<EventResponse>> PublishAsync<TChannel, TEvent>(
         EventChannelScope scope,
@@ -29,32 +41,12 @@ internal sealed class ServerEventManager(
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(eventRequest);
+        if (typeof(TChannel) == typeof(LocalPageChannel))
+            return await base.PublishAsync<TChannel, TEvent>(scope, eventRequest, cancellationToken);
+
         var descriptor = Registry.GetByRequest(typeof(TEvent));
         var channel = ServiceProvider.GetRequiredService<IEventChannel<TChannel>>();
-        var authenticationState = await authenticationStateProvider.GetAuthenticationStateAsync();
-        var authorizationContext = new EventAuthorizationContext(
-            authenticationState.User,
-            EventOperation.Publish,
-            EventOrigin.InteractiveServer,
-            typeof(TChannel),
-            channel.Name,
-            scope);
-
-        if (typeof(TChannel) == typeof(LocalPageChannel))
-        {
-            var authorization = await channel.AuthorizePublishAsync(
-                eventRequest,
-                authorizationContext,
-                cancellationToken);
-            if (!authorization.Succeeded)
-            {
-                return FeatureResponse<EventResponse>.AsFailure(
-                    messages: [authorization.FailureMessage ?? "Publishing to the local event channel was denied."],
-                    statusCode: HttpStatusCode.Forbidden);
-            }
-
-            return await base.PublishAsync<TChannel, TEvent>(scope, eventRequest, cancellationToken);
-        }
+        var authorizationContext = await GetAuthorizationContextAsync<TChannel>(channel.Name, scope, EventOperation.Publish);
 
         var publishRequest = CreatePublishRequest(eventRequest, descriptor, scope);
         return await ServiceProvider.GetRequiredService<IEventCoordinator>()
@@ -68,15 +60,11 @@ internal sealed class ServerEventManager(
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(handler);
+        if (typeof(TChannel) == typeof(LocalPageChannel))
+            return await base.SubscribeAsync<TChannel, TEvent>(scope, handler, cancellationToken);
+
         var channel = ServiceProvider.GetRequiredService<IEventChannel<TChannel>>();
-        var authenticationState = await authenticationStateProvider.GetAuthenticationStateAsync();
-        var authorizationContext = new EventAuthorizationContext(
-            authenticationState.User,
-            EventOperation.Join,
-            EventOrigin.InteractiveServer,
-            typeof(TChannel),
-            channel.Name,
-            scope);
+        var authorizationContext = await GetAuthorizationContextAsync<TChannel>(channel.Name, scope, EventOperation.Join);
         var authorization = await channel.AuthorizeJoinAsync(
             authorizationContext,
             cancellationToken);
@@ -87,26 +75,9 @@ internal sealed class ServerEventManager(
         }
 
         var localLease = Dispatcher.Subscribe<TChannel, TEvent>(scope, handler);
-        if (typeof(TChannel) == typeof(LocalPageChannel))
-        {
-            if (channel is not IEventChannelMembership localMembership)
-                return localLease;
-
-            try
-            {
-                var membershipLease = await localMembership.JoinAsync(scope, cancellationToken);
-                return new CompositeLease(localLease, membershipLease.DisposeAsync);
-            }
-            catch
-            {
-                await localLease.DisposeAsync();
-                throw;
-            }
-        }
-
         try
         {
-            EnsureRouterRegistration<TChannel>(scope, authenticationState.User);
+            EnsureRouterRegistration<TChannel>(scope, authorizationContext.User);
             return new CompositeLease(
                 localLease,
                 () => ReleaseRouterRegistrationAsync(typeof(TChannel), scope));

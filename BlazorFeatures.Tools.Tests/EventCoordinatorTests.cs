@@ -1,5 +1,5 @@
 using BlazorFeatures.Abstractions;
-using BlazorFeatures.Base.Extensions;
+using BlazorFeatures.Base.Server.Extensions;
 using BlazorFeatures.Tools.Client.Events;
 using BlazorFeatures.Tools.Server.Events;
 using Microsoft.Extensions.DependencyInjection;

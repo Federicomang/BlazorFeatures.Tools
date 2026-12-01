@@ -11,7 +11,7 @@ public abstract class SignalREventChannel<TChannel>(
     IAsyncDisposable
     where TChannel : class, IEventChannelContract
 {
-    private const string ModulePath = "./_content/BlazorFeatures.Tools.Client/blazorFeaturesEvents.js";
+    private const string ModulePath = "./_content/BlazorFeatures.Tools.Client.Web/blazorFeaturesEvents.js";
     private readonly SemaphoreSlim stateLock = new(1, 1);
     private readonly Dictionary<EventChannelScope, int> memberships = [];
     private readonly string endpointId = Guid.NewGuid().ToString("N");
@@ -208,7 +208,6 @@ public abstract class SignalREventChannel<TChannel>(
         finally
         {
             stateLock.Release();
-            stateLock.Dispose();
         }
     }
 

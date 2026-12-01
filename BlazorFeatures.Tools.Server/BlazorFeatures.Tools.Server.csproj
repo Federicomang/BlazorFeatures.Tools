@@ -1,8 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk.Razor">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <PackageId>BlazorFeatures.Tools.Server</PackageId>
-    <Version>2.0.1</Version>
     <Authors>Federico Mangini</Authors>
     <Description>Server routing, authorization and SignalR transport for BlazorFeatures events.</Description>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
@@ -18,12 +17,12 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EnablePackageValidation>true</EnablePackageValidation>
     <PackageTags>blazor;signalr;events;webassembly;interactive-server</PackageTags>
-    <PackageReleaseNotes>Add durable operations and update to BlazorFeatures Base 2.0.</PackageReleaseNotes>
+    <PackageReleaseNotes>Update to BlazorFeatures Base 3.0 and move circuit integration to Tools.Server.Web.</PackageReleaseNotes>
   </PropertyGroup>
 
 
   <ItemGroup>
-    <PackageReference Include="BlazorFeatures.Base.Server" Version="2.0.1" />
+    <PackageReference Include="BlazorFeatures.Base.Server" Version="$(BlazorFeaturesVersion)" />
   </ItemGroup>
 
   <ItemGroup>
